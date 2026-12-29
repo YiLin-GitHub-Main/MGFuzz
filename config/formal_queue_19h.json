@@ -1,0 +1,65 @@
+{
+  "phase": "MGFuzz P7.4 Step 4 formal queue (8 runs, 19h)",
+  "total_budget_seconds": 68400,
+  "total_budget_hours": 19.0,
+  "sequence": [
+    {
+      "run_id": "dual_feedback_rep1_5h",
+      "policy": "dual_feedback",
+      "rep": 1,
+      "seed": 7441,
+      "budget_sec": 18000
+    },
+    {
+      "run_id": "random_rep1_2h",
+      "policy": "random",
+      "rep": 1,
+      "seed": 7442,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "code_only_rep1_2h",
+      "policy": "code_only",
+      "rep": 1,
+      "seed": 7443,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "state_only_rep1_2h",
+      "policy": "state_only",
+      "rep": 1,
+      "seed": 7444,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "dual_feedback_rep2_2h",
+      "policy": "dual_feedback",
+      "rep": 2,
+      "seed": 7445,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "random_rep2_2h",
+      "policy": "random",
+      "rep": 2,
+      "seed": 7446,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "code_only_rep2_2h",
+      "policy": "code_only",
+      "rep": 2,
+      "seed": 7447,
+      "budget_sec": 7200
+    },
+    {
+      "run_id": "state_only_rep2_2h",
+      "policy": "state_only",
+      "rep": 2,
+      "seed": 7448,
+      "budget_sec": 7200
+    }
+  ],
+  "one_click_command": "python3 scripts/p74_step4_orchestrator.py --queue config/formal_queue_19h.json --output runs/p74_step4_main",
+  "started": false
+}

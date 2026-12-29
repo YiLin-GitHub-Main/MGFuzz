@@ -1,0 +1,138 @@
+diff --git a/bazel/rules_poetry/rules_poetry.patch b/bazel/rules_poetry/rules_poetry.patch
+index 744794a59..906906dba 100644
+--- a/bazel/rules_poetry/rules_poetry.patch
++++ b/bazel/rules_poetry/rules_poetry.patch
+@@ -26,3 +26,14 @@ index 5e0df55..10aa491 100644
+          "PATH": "/bin:/usr/bin:/usr/local/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
++
++--- rules_poetry/defs.bzl
+++++ rules_poetry/defs.bzl
++@@ -120,6 +120,7 @@
++         outputs = [destination],
++         arguments = [args],
++         env = deterministic_env(),
+++        use_default_shell_env = True,
++         mnemonic = "DownloadWheel",
++         progress_message = "Collecting %s wheel from pypi" % ctx.attr.pkg,
++         execution_requirements = {
+diff --git a/p1_probe/BUILD.bazel b/p1_probe/BUILD.bazel
+new file mode 100644
+index 000000000..53e7151b9
+--- /dev/null
++++ b/p1_probe/BUILD.bazel
+@@ -0,0 +1,5 @@
++cc_binary(
++    name = "cxx20_probe",
++    srcs = ["probe.cc"],
++    copts = ["-std=c++20"],
++)
+diff --git a/p1_probe/probe.cc b/p1_probe/probe.cc
+new file mode 100644
+index 000000000..a1b67932e
+--- /dev/null
++++ b/p1_probe/probe.cc
+@@ -0,0 +1,10 @@
++#include <chrono>
++#include <iostream>
++#include <span>
++#include <vector>
++int main() {
++  std::vector<int> v{1,2,3}; std::span<int> s(v);
++  std::chrono::hh_mm_ss t(std::chrono::milliseconds(1234));
++  std::cout << "C++20 probe: " << s.size() << " items; seconds=" << t.seconds().count() << "\n";
++  return s.size()!=3;
++}
+diff --git a/src/mongo/db/commands/BUILD.bazel b/src/mongo/db/commands/BUILD.bazel
+index 2fcd667d7..56ee9d6bb 100644
+--- a/src/mongo/db/commands/BUILD.bazel
++++ b/src/mongo/db/commands/BUILD.bazel
+@@ -757,6 +757,7 @@ mongo_cc_library(
+         "conn_pool_stats.cpp",
+         "conn_pool_sync.cpp",
+         "connection_status.cpp",
++        "coverage_dump_cmd.cpp",
+         "cpuload.cpp",
+         "drop_connections_command.cpp",
+         "drop_connections_gen",
+diff --git a/src/mongo/db/commands/coverage_dump_cmd.cpp b/src/mongo/db/commands/coverage_dump_cmd.cpp
+new file mode 100644
+index 000000000..61581bbc4
+--- /dev/null
++++ b/src/mongo/db/commands/coverage_dump_cmd.cpp
+@@ -0,0 +1,74 @@
++// Copyright (c) MongoDB, Inc.
++// SPDX-License-Identifier: SSPL-1.0
++
++#include "mongo/base/init.h"  // IWYU pragma: keep
++#include "mongo/base/status.h"
++#include "mongo/bson/bsonobj.h"
++#include "mongo/bson/bsonobjbuilder.h"
++#include "mongo/db/commands.h"
++#include "mongo/db/database_name.h"
++#include "mongo/db/operation_context.h"
++#include "mongo/db/service_context.h"
++
++#include <string>
++
++// LLVM profile runtime entry points linked into the instrumented mongod binary.
++// They are local symbols (not exported dynamically), so we declare and call them
++// from this translation unit.
++extern "C" int __llvm_profile_write_file();
++extern "C" void __llvm_profile_reset_counters();
++
++namespace mongo {
++
++// Test-only command: flush the current LLVM coverage counters to
++// LLVM_PROFILE_FILE and then zero them, enabling per-case coverage windows
++// without restarting the server. Enabled only with enableTestCommands.
++class CoverageDumpCommand : public BasicCommand {
++public:
++    CoverageDumpCommand() : BasicCommand("coverageDump") {}
++
++    AllowedOnSecondary secondaryAllowed(ServiceContext*) const override {
++        return AllowedOnSecondary::kAlways;
++    }
++
++    virtual bool isWriteCommandForConfigServer() const {
++        return false;
++    }
++
++    bool skipApiVersionCheck() const override {
++        return true;
++    }
++
++    std::string help() const override {
++        return "internal. for testing only. { coverageDump: 1 } writes the current LLVM "
++               "coverage to LLVM_PROFILE_FILE and resets the counters.";
++    }
++
++    Status checkAuthForOperation(OperationContext*,
++                                 const DatabaseName&,
++                                 const BSONObj&) const override {
++        return Status::OK();
++    }
++
++    bool requiresAuthzChecks() const override {
++        return false;
++    }
++
++    bool run(OperationContext* txn,
++             const DatabaseName&,
++             const BSONObj& cmdObj,
++             BSONObjBuilder& result) override {
++        int rc = __llvm_profile_write_file();
++        __llvm_profile_reset_counters();
++        result.append("writeFileResult", rc);
++        return true;
++    }
++
++    bool supportsWriteConcern(const BSONObj& cmd) const override {
++        return false;
++    }
++};
++
++MONGO_REGISTER_COMMAND(CoverageDumpCommand).testOnly().forRouter().forShard();
++
++}  // namespace mongo

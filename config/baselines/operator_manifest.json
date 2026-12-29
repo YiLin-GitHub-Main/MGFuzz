@@ -1,0 +1,1101 @@
+{
+  "phase": "P7.4 Step 2b operator expansion",
+  "base_commit": "0ed3b17",
+  "rng_seed": 7421,
+  "rng_usage": "random.Random(7421) drives target/aux amounts and target read-concern assignment; failpoint, operator and transaction structure is explicit and deterministic.",
+  "generator": "scripts/p74_step2b_manifest.py",
+  "run_order": [
+    "W01",
+    "W02",
+    "W03",
+    "W04",
+    "W05",
+    "W06",
+    "W07",
+    "W08"
+  ],
+  "mutant_count": 8,
+  "execution_policy": {
+    "formal_mode": "Y-only cold-start, 6-8 operators x 3 rounds",
+    "preflight": "isolated under runs/p74_step2b/preflight and excluded from the formal denominator",
+    "failure_policy": "no silent drops/replacements; report attempts_total, failed_attempts and replacement_attempts"
+  },
+  "dimensions": {
+    "operator_classes": [
+      "dual_shard_fault",
+      "prepare_retryable_failure",
+      "prepared_lock_conflict",
+      "recovery_second_fault"
+    ],
+    "operator_class_counts": {
+      "dual_shard_fault": 2,
+      "prepare_retryable_failure": 2,
+      "prepared_lock_conflict": 2,
+      "recovery_second_fault": 2
+    },
+    "patterns": [
+      "dual_fault",
+      "prepare_retry",
+      "prepared_conflict",
+      "recovery_second_failover"
+    ],
+    "recipes": [
+      "coord_hang_stepdown_commit",
+      "dual_stepdown_prepared",
+      "prepare_retryable_failure",
+      "recovery_second_stepdown"
+    ],
+    "coordinator_shards": [
+      "shard0",
+      "shard1"
+    ],
+    "read_concerns": [
+      "local",
+      "majority",
+      "snapshot"
+    ],
+    "transaction_counts": [
+      1,
+      2
+    ],
+    "failpoint_names": [
+      "failCommand",
+      "hangAfterStartingCoordinateCommit",
+      "hangBeforeSendingCommit",
+      "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic"
+    ]
+  },
+  "failpoint_source_policy": "All failpoints come from runs/p73_step1/failpoint_audit.json; each event carries the audited source file, definition line and usage lines.",
+  "historical_duplicate_check": {
+    "compared_against": "P7.4 Step2a manifest + P7.1/P7.2/P7.3 Y event signatures",
+    "historical_signature_count": 40,
+    "duplicate_count": 0
+  },
+  "mutants": [
+    {
+      "mutant_id": "W01",
+      "slot": 1,
+      "rng_seed": 7421,
+      "rng_token": 776261375,
+      "operator_class": "dual_shard_fault",
+      "mechanism": "coordinator and participant shards both step down while the target is prepared",
+      "title": "dual_fault target=A->B amount=40 coord=shard0 rc=local wc=majority class=dual_shard_fault",
+      "pattern": "dual_fault",
+      "concurrency": "window_failover",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "A",
+              "to": "B",
+              "amount": 40
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "A",
+          "first_write_shard": "shard0",
+          "coordinator_shard": "shard0",
+          "read_concern": "local",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "A",
+        "first_write_shard": "shard0",
+        "coordinator_shard": "shard0"
+      },
+      "fault_plan": {
+        "recipe": "dual_stepdown_prepared",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard0",
+            "mode": "alwaysOn",
+            "data": null
+          }
+        ],
+        "event_count": 1,
+        "stepdown": {
+          "role": "coordinator",
+          "shard": "shard0"
+        },
+        "stepdowns": [
+          {
+            "role": "coordinator",
+            "shard": "shard0"
+          },
+          {
+            "role": "participant",
+            "shard": "shard1"
+          }
+        ],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "dual_stepdown_prepared: 1 audited failpoint event(s), stepdowns=[{'role': 'coordinator', 'shard': 'shard0'}, {'role': 'participant', 'shard': 'shard1'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 40,
+        "target_coordinator_shard": "shard0",
+        "read_concern": "local",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard0",
+          "shard1"
+        ],
+        "concurrency": "window_failover"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W02",
+      "slot": 2,
+      "rng_seed": 7421,
+      "rng_token": 3348975909,
+      "operator_class": "dual_shard_fault",
+      "mechanism": "coordinator hangs after the commit decision while the participant shard fails over",
+      "title": "dual_fault target=B->A amount=10 coord=shard1 rc=local wc=majority class=dual_shard_fault",
+      "pattern": "dual_fault",
+      "concurrency": "window_failover",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "B",
+              "to": "A",
+              "amount": 10
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "B",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "local",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "B",
+        "first_write_shard": "shard1",
+        "coordinator_shard": "shard1"
+      },
+      "fault_plan": {
+        "recipe": "coord_hang_stepdown_commit",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard1",
+            "mode": "alwaysOn",
+            "data": null
+          }
+        ],
+        "event_count": 1,
+        "stepdown": {
+          "role": "participant",
+          "shard": "shard0"
+        },
+        "stepdowns": [
+          {
+            "role": "participant",
+            "shard": "shard0"
+          }
+        ],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "coord_hang_stepdown_commit: 1 audited failpoint event(s), stepdowns=[{'role': 'participant', 'shard': 'shard0'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 10,
+        "target_coordinator_shard": "shard1",
+        "read_concern": "local",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard0"
+        ],
+        "concurrency": "window_failover"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W03",
+      "slot": 3,
+      "rng_seed": 7421,
+      "rng_token": 1380610779,
+      "operator_class": "recovery_second_fault",
+      "mechanism": "coordinator recovery is interrupted by a second coordinator failover",
+      "title": "recovery_second_failover target=A->C amount=20 coord=shard0 rc=local wc=majority class=recovery_second_fault",
+      "pattern": "recovery_second_failover",
+      "concurrency": "recovery_failover",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "A",
+              "to": "C",
+              "amount": 20
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "A",
+          "first_write_shard": "shard0",
+          "coordinator_shard": "shard0",
+          "read_concern": "local",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "A",
+        "first_write_shard": "shard0",
+        "coordinator_shard": "shard0"
+      },
+      "fault_plan": {
+        "recipe": "recovery_second_stepdown",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard0",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "initial"
+          },
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard0",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "recovery",
+            "configure_scope": "secondaries"
+          },
+          {
+            "name": "hangAfterStartingCoordinateCommit",
+            "source_file": "db/s/txn_two_phase_commit_cmds.cpp",
+            "definition_line": 69,
+            "usage_lines": [
+              310,
+              311,
+              312
+            ],
+            "trigger_timing": "in CoordinateCommitTransactionCmd after coordinateCommit/recoverCommit starts, before waiting for the decision",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard0",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "recovery",
+            "configure_scope": "secondaries"
+          }
+        ],
+        "event_count": 3,
+        "stepdown": {
+          "role": "coordinator",
+          "shard": "shard0"
+        },
+        "stepdowns": [
+          {
+            "role": "coordinator",
+            "shard": "shard0"
+          }
+        ],
+        "stepdown_second": {
+          "role": "coordinator",
+          "shard": "shard0"
+        },
+        "client_retry": true,
+        "description": "recovery_second_stepdown: 3 audited failpoint event(s), stepdowns=[{'role': 'coordinator', 'shard': 'shard0'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 20,
+        "target_coordinator_shard": "shard0",
+        "read_concern": "local",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangAfterStartingCoordinateCommit",
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard0"
+        ],
+        "concurrency": "recovery_failover"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W04",
+      "slot": 4,
+      "rng_seed": 7421,
+      "rng_token": 3472853122,
+      "operator_class": "recovery_second_fault",
+      "mechanism": "coordinator recovery is interrupted by a participant failover",
+      "title": "recovery_second_failover target=C->A amount=10 coord=shard1 rc=snapshot wc=majority class=recovery_second_fault",
+      "pattern": "recovery_second_failover",
+      "concurrency": "recovery_failover",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "C",
+              "to": "A",
+              "amount": 10
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "C",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "snapshot",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "C",
+        "first_write_shard": "shard1",
+        "coordinator_shard": "shard1"
+      },
+      "fault_plan": {
+        "recipe": "recovery_second_stepdown",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard1",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "initial"
+          },
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard1",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "recovery",
+            "configure_scope": "secondaries"
+          },
+          {
+            "name": "hangAfterStartingCoordinateCommit",
+            "source_file": "db/s/txn_two_phase_commit_cmds.cpp",
+            "definition_line": 69,
+            "usage_lines": [
+              310,
+              311,
+              312
+            ],
+            "trigger_timing": "in CoordinateCommitTransactionCmd after coordinateCommit/recoverCommit starts, before waiting for the decision",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard1",
+            "mode": "alwaysOn",
+            "data": null,
+            "phase": "recovery",
+            "configure_scope": "secondaries"
+          }
+        ],
+        "event_count": 3,
+        "stepdown": {
+          "role": "coordinator",
+          "shard": "shard1"
+        },
+        "stepdowns": [
+          {
+            "role": "coordinator",
+            "shard": "shard1"
+          }
+        ],
+        "stepdown_second": {
+          "role": "participant",
+          "shard": "shard0"
+        },
+        "client_retry": true,
+        "description": "recovery_second_stepdown: 3 audited failpoint event(s), stepdowns=[{'role': 'coordinator', 'shard': 'shard1'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 10,
+        "target_coordinator_shard": "shard1",
+        "read_concern": "snapshot",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangAfterStartingCoordinateCommit",
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard1"
+        ],
+        "concurrency": "recovery_failover"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W05",
+      "slot": 5,
+      "rng_seed": 7421,
+      "rng_token": 3262428516,
+      "operator_class": "prepared_lock_conflict",
+      "mechanism": "two cross-shard transactions conflict on prepared locks while the coordinator fails over",
+      "title": "prepared_conflict target=A->C amount=50 coord=shard0 rc=majority wc=majority class=prepared_lock_conflict",
+      "pattern": "prepared_conflict",
+      "concurrency": "prepared_lock_conflict",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "A",
+              "to": "C",
+              "amount": 50
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "A",
+          "first_write_shard": "shard0",
+          "coordinator_shard": "shard0",
+          "read_concern": "majority",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        },
+        {
+          "txn_id": "T2",
+          "role": "concurrent_conflict",
+          "operations": [
+            {
+              "from": "C",
+              "to": "A",
+              "amount": 10
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "C",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "local",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "unknown",
+          "outcome_policy": "observed_resolution"
+        }
+      ],
+      "transaction_count": 2,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "A",
+        "first_write_shard": "shard0",
+        "coordinator_shard": "shard0"
+      },
+      "fault_plan": {
+        "recipe": "coord_hang_stepdown_commit",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard0",
+            "mode": "alwaysOn",
+            "data": null
+          }
+        ],
+        "event_count": 1,
+        "stepdown": {
+          "role": "coordinator",
+          "shard": "shard0"
+        },
+        "stepdowns": [
+          {
+            "role": "coordinator",
+            "shard": "shard0"
+          }
+        ],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "coord_hang_stepdown_commit: 1 audited failpoint event(s), stepdowns=[{'role': 'coordinator', 'shard': 'shard0'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 2,
+        "target_amount": 50,
+        "target_coordinator_shard": "shard0",
+        "read_concern": "majority",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard0"
+        ],
+        "concurrency": "prepared_lock_conflict"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W06",
+      "slot": 6,
+      "rng_seed": 7421,
+      "rng_token": 1098727941,
+      "operator_class": "prepared_lock_conflict",
+      "mechanism": "two cross-shard transactions conflict on prepared locks while the participant fails over",
+      "title": "prepared_conflict target=C->A amount=30 coord=shard1 rc=majority wc=majority class=prepared_lock_conflict",
+      "pattern": "prepared_conflict",
+      "concurrency": "prepared_lock_conflict",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "C",
+              "to": "A",
+              "amount": 30
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "C",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "majority",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        },
+        {
+          "txn_id": "T2",
+          "role": "concurrent_conflict",
+          "operations": [
+            {
+              "from": "C",
+              "to": "A",
+              "amount": 20
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "C",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "snapshot",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "unknown",
+          "outcome_policy": "observed_resolution"
+        }
+      ],
+      "transaction_count": 2,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "C",
+        "first_write_shard": "shard1",
+        "coordinator_shard": "shard1"
+      },
+      "fault_plan": {
+        "recipe": "coord_hang_stepdown_commit",
+        "events": [
+          {
+            "name": "hangBeforeSendingCommit",
+            "source_file": "db/s/transaction_coordinator_util.cpp",
+            "definition_line": 76,
+            "usage_lines": [
+              513,
+              514,
+              515
+            ],
+            "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+            "node_role": "coordinator primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "coordinator",
+            "target_shard": "shard1",
+            "mode": "alwaysOn",
+            "data": null
+          }
+        ],
+        "event_count": 1,
+        "stepdown": {
+          "role": "participant",
+          "shard": "shard0"
+        },
+        "stepdowns": [
+          {
+            "role": "participant",
+            "shard": "shard0"
+          }
+        ],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "coord_hang_stepdown_commit: 1 audited failpoint event(s), stepdowns=[{'role': 'participant', 'shard': 'shard0'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 2,
+        "target_amount": 30,
+        "target_coordinator_shard": "shard1",
+        "read_concern": "majority",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "hangBeforeSendingCommit"
+        ],
+        "stepdown_shards": [
+          "shard0"
+        ],
+        "concurrency": "prepared_lock_conflict"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W07",
+      "slot": 7,
+      "rng_seed": 7421,
+      "rng_token": 1817697595,
+      "operator_class": "prepare_retryable_failure",
+      "mechanism": "prepare executes then returns a retryable network error once",
+      "title": "prepare_retry target=A->B amount=20 coord=shard0 rc=majority wc=majority class=prepare_retryable_failure",
+      "pattern": "prepare_retry",
+      "concurrency": "prepare_retry_interleaving",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "A",
+              "to": "B",
+              "amount": 20
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "A",
+          "first_write_shard": "shard0",
+          "coordinator_shard": "shard0",
+          "read_concern": "majority",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "A",
+        "first_write_shard": "shard0",
+        "coordinator_shard": "shard0"
+      },
+      "fault_plan": {
+        "recipe": "prepare_retryable_failure",
+        "events": [
+          {
+            "name": "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic",
+            "source_file": "db/s/txn_two_phase_commit_cmds.cpp",
+            "definition_line": 70,
+            "usage_lines": [
+              180,
+              191
+            ],
+            "trigger_timing": "inside PrepareTransactionCmd after prepareTransaction has executed, returning HostUnreachable (code 6)",
+            "node_role": "participant primary",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "participant",
+            "target_shard": "shard1",
+            "mode": {
+              "times": 1
+            },
+            "data": null
+          }
+        ],
+        "event_count": 1,
+        "stepdown": null,
+        "stepdowns": [],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "prepare_retryable_failure: 1 audited failpoint event(s), stepdowns=[], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 20,
+        "target_coordinator_shard": "shard0",
+        "read_concern": "majority",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic"
+        ],
+        "stepdown_shards": [],
+        "concurrency": "prepare_retry_interleaving"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    },
+    {
+      "mutant_id": "W08",
+      "slot": 8,
+      "rng_seed": 7421,
+      "rng_token": 1454660295,
+      "operator_class": "prepare_retryable_failure",
+      "mechanism": "prepare returns retryable failCommand network error once and the coordinator fails over",
+      "title": "prepare_retry target=B->A amount=10 coord=shard1 rc=snapshot wc=majority class=prepare_retryable_failure",
+      "pattern": "prepare_retry",
+      "concurrency": "prepare_retry_interleaving",
+      "transactions": [
+        {
+          "txn_id": "T1",
+          "role": "target",
+          "operations": [
+            {
+              "from": "B",
+              "to": "A",
+              "amount": 10
+            }
+          ],
+          "kind": "cross_shard",
+          "shards": [
+            "shard0",
+            "shard1"
+          ],
+          "first_write_account": "B",
+          "first_write_shard": "shard1",
+          "coordinator_shard": "shard1",
+          "read_concern": "snapshot",
+          "write_concern": {
+            "w": "majority"
+          },
+          "write_concern_label": "majority",
+          "outcome": "committed",
+          "outcome_policy": "declared"
+        }
+      ],
+      "transaction_count": 1,
+      "target_transaction": "T1",
+      "coordinator_rotation": {
+        "first_write_account": "B",
+        "first_write_shard": "shard1",
+        "coordinator_shard": "shard1"
+      },
+      "fault_plan": {
+        "recipe": "prepare_retryable_failure",
+        "events": [
+          {
+            "name": "failCommand",
+            "source_file": "db/commands.cpp",
+            "definition_line": 602,
+            "usage_lines": [
+              602
+            ],
+            "trigger_timing": "generic command failpoint; can fail prepareTransaction with a VoteAbortError or block commitTransaction on a chosen shard",
+            "node_role": "any shard primary (configured per shard)",
+            "source_verified": true,
+            "source_audit": "runs/p73_step1/failpoint_audit.json",
+            "role": "participant",
+            "target_shard": "shard0",
+            "mode": {
+              "times": 1
+            },
+            "data": {
+              "failCommands": [
+                "prepareTransaction"
+              ],
+              "errorCode": 6,
+              "failLocalClients": true,
+              "failInternalCommands": true
+            }
+          }
+        ],
+        "event_count": 1,
+        "stepdown": {
+          "role": "coordinator",
+          "shard": "shard1"
+        },
+        "stepdowns": [
+          {
+            "role": "coordinator",
+            "shard": "shard1"
+          }
+        ],
+        "stepdown_second": null,
+        "client_retry": true,
+        "description": "prepare_retryable_failure: 1 audited failpoint event(s), stepdowns=[{'role': 'coordinator', 'shard': 'shard1'}], client_retry=True"
+      },
+      "target_outcome": "committed",
+      "auxiliary_outcome_policy": "observed_resolution",
+      "expected_final_policy": "initial + committed target + committed observed auxiliary transactions; target outcome is declared by operator class",
+      "oracles": [
+        "O1",
+        "O4",
+        "O5",
+        "O_ref_model",
+        "O_history",
+        "cross_shard_snapshot_observer",
+        "config.transaction_coordinators==0"
+      ],
+      "historical_signature": {
+        "transaction_count": 1,
+        "target_amount": 10,
+        "target_coordinator_shard": "shard1",
+        "read_concern": "snapshot",
+        "write_concern": "majority",
+        "failpoint_names": [
+          "failCommand"
+        ],
+        "stepdown_shards": [
+          "shard1"
+        ],
+        "concurrency": "prepare_retry_interleaving"
+      },
+      "duplicate_of_historical_step2_or_step3": false
+    }
+  ]
+}

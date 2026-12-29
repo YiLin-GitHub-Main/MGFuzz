@@ -27,10 +27,24 @@ from p74_protocol_state_canonical import (  # noqa: E402
     canonical_transition_key_sorted)
 from p74_step2b_protocol import compat_trajectory  # noqa: E402
 
-STEP2_SCREEN = ROOT / 'runs/p74_step2_screen'
-STEP2B = ROOT / 'runs/p74_step2b'
-FREEZE = ROOT / 'runs/p73_freeze/p73_final_baseline_freeze.json'
-CLASSIFICATION = STEP2B / 'branch_classification.json'
+# Static contracts shipped with the code release.  Historical runs/ paths are
+# kept only as development fallbacks; a clean checkout needs no runs/.
+BASELINE_DIR = ROOT / 'config/baselines'
+RUNS_STEP2_SCREEN = ROOT / 'runs/p74_step2_screen'
+RUNS_STEP2B = ROOT / 'runs/p74_step2b'
+RUNS_FREEZE = ROOT / 'runs/p73_freeze/p73_final_baseline_freeze.json'
+RUNS_CLASSIFICATION = RUNS_STEP2B / 'branch_classification.json'
+STEP2_SCREEN = (BASELINE_DIR if (BASELINE_DIR / 'mutation_manifest.json').exists()
+                else RUNS_STEP2_SCREEN)
+STEP2B = (BASELINE_DIR if (BASELINE_DIR / 'operator_manifest.json').exists()
+          else RUNS_STEP2B)
+FREEZE = (BASELINE_DIR / 'p73_final_baseline_freeze.json'
+          if (BASELINE_DIR / 'p73_final_baseline_freeze.json').exists()
+          else RUNS_FREEZE)
+CLASSIFICATION = (BASELINE_DIR / 'branch_classification.json'
+                  if (BASELINE_DIR / 'branch_classification.json').exists()
+                  else RUNS_CLASSIFICATION)
+RUNTIME_BASELINE = BASELINE_DIR / 'p74_step4_runtime_baseline.json'
 W_OPERATORS = ('W01', 'W02', 'W03', 'W04', 'W05', 'W06', 'W07', 'W08')
 PARAM_OPERATORS = ('P_AMOUNT', 'P_READ_CONCERN', 'P_WRITE_CONCERN')
 MUTATION_OPERATORS = W_OPERATORS + PARAM_OPERATORS
@@ -174,12 +188,36 @@ def _load_classification():
     return mapping, observer
 
 
+def _load_runtime_baseline():
+    """Load the precomputed Step 4 baseline/function-map contract.
+
+    Returns None when the contract is absent so local development can still
+    fall back to the historical runs/ tree through E.baseline_context().
+    """
+    if 'runtime_baseline_loaded' in _CACHE:
+        return _CACHE.get('runtime_baseline')
+    data = None
+    if RUNTIME_BASELINE.exists():
+        data = load_json(RUNTIME_BASELINE)
+        _CACHE['fn_map'] = {
+            path: [(int(line), fn) for line, fn in items]
+            for path, items in data['function_map'].items()}
+        _CACHE['static_initial_code_baseline'] = set(
+            data.get('initial_code_baseline') or [])
+        _CACHE['historical_core'] = set(data.get('historical_core') or [])
+        _CACHE['p74_union_all'] = set(data.get('p74_union_all') or [])
+    _CACHE['runtime_baseline_loaded'] = True
+    _CACHE['runtime_baseline'] = data
+    return data
+
+
 def _fn_map():
     if 'fn_map' not in _CACHE:
-        ctx = E.baseline_context()
-        _CACHE['fn_map'] = ctx['fn_map_hist']
-        _CACHE['historical_core'] = set(ctx['historical_core'])
-        _CACHE['p74_union_all'] = set(ctx['p74_union_all'])
+        if _load_runtime_baseline() is None:
+            ctx = E.baseline_context()
+            _CACHE['fn_map'] = ctx['fn_map_hist']
+            _CACHE['historical_core'] = set(ctx['historical_core'])
+            _CACHE['p74_union_all'] = set(ctx['p74_union_all'])
     return _CACHE['fn_map']
 
 
@@ -206,6 +244,12 @@ def initial_code_baseline():
     """Protocol-core branches known from historical + initial V space."""
     if 'code_baseline' in _CACHE:
         return set(_CACHE['code_baseline'])
+    if 'static_initial_code_baseline' not in _CACHE:
+        _load_runtime_baseline()
+    if 'static_initial_code_baseline' in _CACHE:
+        baseline = set(_CACHE['static_initial_code_baseline'])
+        _CACHE['code_baseline'] = set(baseline)
+        return set(baseline)
     mapping, observer = _load_classification()
     fn_map = _fn_map()
     # Get the V/P7.4 Step2 union from the same baseline context.

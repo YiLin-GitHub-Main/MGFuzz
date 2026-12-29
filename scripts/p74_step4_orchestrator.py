@@ -312,18 +312,15 @@ def run_campaign(policy, seed, budget_sec, output, run_id=None,
 
 
 def write_formal_queue(path=None):
-    path = Path(path) if path else (
-        ROOT / 'runs/p74_step4a_prep/formal_queue_19h.json')
+    path = Path(path) if path else (ROOT / 'config/formal_queue_19h.json')
     config = {
-        'phase': 'P7.4 Step 4 formal queue (NOT started in Step 4a prep)',
-        'base_commit': '6f446ad',
+        'phase': 'MGFuzz P7.4 Step 4 formal queue (8 runs, 19h)',
         'total_budget_seconds': TOTAL_FORMAL_SECONDS,
         'total_budget_hours': TOTAL_FORMAL_SECONDS / 3600.0,
         'sequence': FORMAL_QUEUE,
         'one_click_command': (
-            'tools/mongodb/driver-venv/bin/python '
-            'scripts/p74_step4_orchestrator.py '
-            '--queue runs/p74_step4a_prep/formal_queue_19h.json '
+            'python3 scripts/p74_step4_orchestrator.py '
+            '--queue config/formal_queue_19h.json '
             '--output runs/p74_step4_main'),
         'started': False,
     }
@@ -342,7 +339,38 @@ def main():
     ap.add_argument('--rep', type=int, default=None)
     ap.add_argument('--queue', type=Path, default=None)
     ap.add_argument('--write-queue', type=Path, default=None)
+    ap.add_argument('--validate-queue', type=Path, default=None,
+                    help='parse a queue JSON, validate its fields, and exit')
     args = ap.parse_args()
+    if args.validate_queue:
+        queue = load_json(args.validate_queue)
+        runs = queue.get('sequence') if isinstance(queue, dict) else queue
+        if not isinstance(runs, list):
+            raise SystemExit('queue has no sequence list')
+        required = {'run_id', 'policy', 'seed', 'budget_sec'}
+        for i, run in enumerate(runs):
+            missing = required - set(run)
+            if missing:
+                raise SystemExit(
+                    f'queue run {i} missing fields: {sorted(missing)}')
+            if run['policy'] not in P.POLICIES:
+                raise SystemExit(
+                    f"queue run {i} has unknown policy {run['policy']!r}")
+        total = sum(run['budget_sec'] for run in runs)
+        declared = queue.get('total_budget_seconds') if isinstance(
+            queue, dict) else None
+        if declared is not None and declared != total:
+            raise SystemExit(
+                f'queue total_budget_seconds={declared} != sum={total}')
+        print(json.dumps({
+            'queue': str(args.validate_queue),
+            'run_count': len(runs),
+            'run_ids': [run['run_id'] for run in runs],
+            'total_budget_seconds': total,
+            'total_budget_hours': total / 3600.0,
+            'started': queue.get('started') if isinstance(queue, dict) else None,
+        }, indent=2, ensure_ascii=False))
+        return
     if args.write_queue:
         config = write_formal_queue(args.write_queue)
         print(json.dumps(config, indent=2, ensure_ascii=False))
@@ -358,7 +386,7 @@ def main():
             run_campaign(
                 run['policy'], run['seed'], run['budget_sec'],
                 outroot / run['run_id'], run_id=run['run_id'],
-                rep=run.get('rep'), max_iters=None)
+                rep=run.get('rep'), max_iters=run.get('max_iters'))
         print('FORMAL_QUEUE_COMPLETE', flush=True)
         return
     if args.output is None:

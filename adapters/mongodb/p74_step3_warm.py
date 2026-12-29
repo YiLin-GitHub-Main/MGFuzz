@@ -21,7 +21,10 @@ from p73_step1_scenarios import (direct_client, jsonable, make_client,
                                  mongos_balances, wait_shard_consistent)
 
 ROOT = Path(__file__).resolve().parents[2]
-FAILPOINT_AUDIT = ROOT / 'runs/p73_step1/failpoint_audit.json'
+BASELINE_DIR = ROOT / 'config/baselines'
+FAILPOINT_AUDIT = (BASELINE_DIR / 'failpoint_audit.json'
+                   if (BASELINE_DIR / 'failpoint_audit.json').exists()
+                   else ROOT / 'runs/p73_step1/failpoint_audit.json')
 COVERAGE_ROLES = ('config', 'shard0', 'shard1')
 PREFERRED_PRIMARIES_HA8 = {
     'config': 27440, 'shard0': 27450, 'shard1': 27460}

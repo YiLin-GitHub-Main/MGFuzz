@@ -1,0 +1,721 @@
+{
+  "meta": {
+    "phase": "P7.3 Step 1A",
+    "base_commit": "bfc8e55",
+    "read_only": true,
+    "source_files_audited": [
+      "db/s/transaction_coordinator.cpp",
+      "db/s/transaction_coordinator_util.cpp",
+      "db/s/txn_two_phase_commit_cmds.cpp",
+      "db/transaction/transaction_participant.cpp",
+      "db/commands.cpp",
+      "db/commands/txn_cmds.cpp",
+      "db/transaction/transaction_operations.cpp"
+    ],
+    "note": "Every failpoint name and line was read from the MongoDB 9.0.4 source tree; no failpoint name was inferred from logs or guesses."
+  },
+  "fault_point_mapping": {
+    "FP1_coordinator_preparing_before_decision": {
+      "requirement": "coordinator hangs/fails after writing participant list and before persisting commit decision",
+      "candidates": [
+        "hangBeforeWritingParticipantList",
+        "hangBeforeWaitingForParticipantListWriteConcern",
+        "hangBeforeSendingPrepare",
+        "hangBeforeWritingDecision",
+        "hangAfterStartingCoordinateCommit"
+      ],
+      "selected": "hangBeforeWritingDecision",
+      "node_role": "coordinator primary (shard0)",
+      "reason": "Occurs after prepare votes and before persistDecisionBlocking writes any decision; a coordinator failover leaves only the participant list, so recovery must decide."
+    },
+    "FP2_coordinator_after_commit_decision_before_commit_send": {
+      "requirement": "coordinator hangs/fails after durable commit decision and before/during sending commitTransaction",
+      "candidates": [
+        "hangBeforeWaitingForDecisionWriteConcern",
+        "hangBeforeSendingCommit",
+        "hangBeforeWritingEndOfTransaction"
+      ],
+      "selected": "hangBeforeSendingCommit",
+      "node_role": "coordinator primary (shard0)",
+      "reason": "Runs after the decision and its majority write concern are durable, exactly before commitTransaction is sent to participants."
+    },
+    "FP3_participant_prepare_fail_abort": {
+      "requirement": "participant shard1 fails/interrupts in prepareTransaction; coordinator drives 2PC abort",
+      "candidates": [
+        "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic",
+        "hangAfterReservingPrepareTimestamp",
+        "hangAfterSettingPrepareStartTime"
+      ],
+      "selected": "failCommand",
+      "selected_data": {
+        "failCommands": [
+          "prepareTransaction"
+        ],
+        "errorCode": 251,
+        "failLocalClients": true,
+        "failInternalCommands": true
+      },
+      "node_role": "participant primary (shard1)",
+      "reason": "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic returns HostUnreachable (code 6), which is a RetriableError and is retried by sendPrepareToShard, not a VoteAbortError. failCommand with NoSuchTransaction (251, VoteAbortError) deterministically makes the coordinator choose abort."
+    },
+    "FP4_participant_prepared_then_stepdown_before_commit": {
+      "requirement": "participant shard1 is prepared, then primary steps down before receiving commitTransaction",
+      "candidates": [
+        "hangAfterSettingPrepareStartTime",
+        "hangBeforeSendingCommit",
+        "hangAfterReservingPrepareTimestamp"
+      ],
+      "selected": "hangAfterSettingPrepareStartTime",
+      "node_role": "participant primary (shard1)",
+      "reason": "The failpoint is after the prepare oplog entry is written and the transaction state is prepared, but before prepare returns and before the RSTL is released. config.transactions was observed with state=\"prepared\" during this window."
+    },
+    "FP5_asymmetric_commit_observer_window": {
+      "requirement": "coordinator persists commit and completes shard0 commit, then shard1 commit hangs",
+      "candidates": [
+        "failCommand",
+        "hangBeforeSendingCommit"
+      ],
+      "selected": "failCommand",
+      "selected_data": {
+        "failCommands": [
+          "commitTransaction"
+        ],
+        "blockConnection": true,
+        "failLocalClients": true,
+        "failInternalCommands": true
+      },
+      "node_role": "participant primary (shard1)",
+      "reason": "failCommand with blockConnection is configured on shard1 and blocks only shard1 commitTransaction. hangBeforeSendingCommit is coordinator-side and applies to all participant send attempts; using skip=1 relies on a participant scheduling race and is not deterministic."
+    }
+  },
+  "failpoints": [
+    {
+      "name": "hangBeforeWritingParticipantList",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 73,
+      "usage_lines": [
+        135,
+        136,
+        137
+      ],
+      "usage_details": {
+        "definition": [
+          73
+        ],
+        "usage": [
+          135,
+          136,
+          137
+        ]
+      },
+      "trigger_timing": "inside persistParticipantListBlocking, before writing the participant list to config.transaction_coordinators",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeWaitingForParticipantListWriteConcern",
+      "file": "db/s/transaction_coordinator.cpp",
+      "definition_line": 63,
+      "usage_lines": [
+        216,
+        217
+      ],
+      "usage_details": {
+        "definition": [
+          63
+        ],
+        "usage": [
+          216,
+          217
+        ]
+      },
+      "trigger_timing": "after the participant-list write, while waiting for its majority write concern",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeSendingPrepare",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 74,
+      "usage_lines": [
+        299,
+        300,
+        301
+      ],
+      "usage_details": {
+        "definition": [
+          74
+        ],
+        "usage": [
+          299,
+          300,
+          301
+        ]
+      },
+      "trigger_timing": "after participants are durable, before sendPrepare schedules prepareTransaction",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeWritingDecision",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 75,
+      "usage_lines": [
+        365,
+        366,
+        367
+      ],
+      "usage_details": {
+        "definition": [
+          75
+        ],
+        "usage": [
+          365,
+          366,
+          367
+        ]
+      },
+      "trigger_timing": "after prepare votes are collected, before persistDecisionBlocking writes the commit/abort decision",
+      "node_role": "coordinator primary",
+      "scenario_ids": [
+        "2PC1_coord_failover_before_decision"
+      ],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeWaitingForDecisionWriteConcern",
+      "file": "db/s/transaction_coordinator.cpp",
+      "definition_line": 64,
+      "usage_lines": [
+        333,
+        334
+      ],
+      "usage_details": {
+        "definition": [
+          64
+        ],
+        "usage": [
+          333,
+          334
+        ]
+      },
+      "trigger_timing": "after the decision write, while waiting for its majority write concern",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeSendingCommit",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 76,
+      "usage_lines": [
+        513,
+        514,
+        515
+      ],
+      "usage_details": {
+        "definition": [
+          76
+        ],
+        "usage": [
+          513,
+          514,
+          515
+        ]
+      },
+      "trigger_timing": "after the commit decision is durable, in the OperationContextFn before sendDecisionToShard sends commitTransaction to participants",
+      "node_role": "coordinator primary",
+      "scenario_ids": [
+        "2PC2_coord_failover_after_commit_decision"
+      ],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeSendingAbort",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 77,
+      "usage_lines": [
+        557,
+        558,
+        559
+      ],
+      "usage_details": {
+        "definition": [
+          77
+        ],
+        "usage": [
+          557,
+          558,
+          559
+        ]
+      },
+      "trigger_timing": "after an abort decision, before sendDecisionToShard sends abortTransaction to participants",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeWritingEndOfTransaction",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 78,
+      "usage_lines": [
+        937,
+        938,
+        939
+      ],
+      "usage_details": {
+        "definition": [
+          78
+        ],
+        "usage": [
+          937,
+          938,
+          939
+        ]
+      },
+      "trigger_timing": "after decision acknowledgements, before writing endOfTransaction oplog entries",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeDeletingCoordinatorDoc",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 79,
+      "usage_lines": [
+        586,
+        587,
+        588
+      ],
+      "usage_details": {
+        "definition": [
+          79
+        ],
+        "usage": [
+          586,
+          587,
+          588
+        ]
+      },
+      "trigger_timing": "before deleting the coordinator document",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterDeletingCoordinatorDoc",
+      "file": "db/s/transaction_coordinator_util.cpp",
+      "definition_line": 80,
+      "usage_lines": [
+        659,
+        660,
+        662,
+        664
+      ],
+      "usage_details": {
+        "definition": [
+          80
+        ],
+        "usage": [
+          659,
+          660,
+          662,
+          664
+        ]
+      },
+      "trigger_timing": "after the coordinator document deletion",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterStartingCoordinateCommit",
+      "file": "db/s/txn_two_phase_commit_cmds.cpp",
+      "definition_line": 69,
+      "usage_lines": [
+        310,
+        311,
+        312
+      ],
+      "usage_details": {
+        "definition": [
+          69
+        ],
+        "usage": [
+          310,
+          311,
+          312
+        ]
+      },
+      "trigger_timing": "in CoordinateCommitTransactionCmd after coordinateCommit/recoverCommit starts, before waiting for the decision",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "participantReturnNetworkErrorForPrepareAfterExecutingPrepareLogic",
+      "file": "db/s/txn_two_phase_commit_cmds.cpp",
+      "definition_line": 70,
+      "usage_lines": [
+        180,
+        191
+      ],
+      "usage_details": {
+        "definition": [
+          70
+        ],
+        "usage": [
+          180,
+          191
+        ]
+      },
+      "trigger_timing": "inside PrepareTransactionCmd after prepareTransaction has executed, returning HostUnreachable (code 6)",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterFirstRecoveryCheckout",
+      "file": "db/s/txn_two_phase_commit_cmds.cpp",
+      "definition_line": 71,
+      "usage_lines": [
+        383,
+        384,
+        385
+      ],
+      "usage_details": {
+        "definition": [
+          71
+        ],
+        "usage": [
+          383,
+          384,
+          385
+        ]
+      },
+      "trigger_timing": "during coordinator recovery after the first session checkout",
+      "node_role": "coordinator primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterReservingPrepareTimestamp",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 124,
+      "usage_lines": [
+        2023,
+        2026,
+        2030
+      ],
+      "usage_details": {
+        "definition": [
+          124
+        ],
+        "usage": [
+          2023,
+          2026,
+          2030
+        ]
+      },
+      "trigger_timing": "after reserving the prepare oplog slot, before writing the prepare oplog entry",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterSettingPrepareStartTime",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 126,
+      "usage_lines": [
+        2087,
+        2089,
+        2091
+      ],
+      "usage_details": {
+        "definition": [
+          126
+        ],
+        "usage": [
+          2087,
+          2089,
+          2091
+        ]
+      },
+      "trigger_timing": "after the prepared oplog entry is written and state is prepared, before returning prepare and before releasing the RSTL",
+      "node_role": "participant primary",
+      "scenario_ids": [
+        "2PC4_participant_failover_while_prepared"
+      ],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeReleasingTransactionOplogHole",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 128,
+      "usage_lines": [
+        1442,
+        1444,
+        1446
+      ],
+      "usage_details": {
+        "definition": [
+          128
+        ],
+        "usage": [
+          1442,
+          1444,
+          1446
+        ]
+      },
+      "trigger_timing": "in OplogSlotReserver destructor, before releasing a prepare/commit oplog hole",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangInCommitSplitPreparedTxnOnPrimary",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 136,
+      "usage_lines": [
+        2525,
+        2528,
+        2530
+      ],
+      "usage_details": {
+        "definition": [
+          136
+        ],
+        "usage": [
+          2525,
+          2528,
+          2530
+        ]
+      },
+      "trigger_timing": "while committing split prepared transactions on a primary",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "skipCommitTxnCheckPrepareMajorityCommitted",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 130,
+      "usage_lines": [
+        2389
+      ],
+      "usage_details": {
+        "definition": [
+          130
+        ],
+        "usage": [
+          2389
+        ]
+      },
+      "trigger_timing": "commitPreparedTransaction majority-prepared-oplog check bypass (not a hang/failure)",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "failTransactionNoopWrite",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 134,
+      "usage_lines": [
+        616,
+        617
+      ],
+      "usage_details": {
+        "definition": [
+          134
+        ],
+        "usage": [
+          616,
+          617
+        ]
+      },
+      "trigger_timing": "noop write path used by abort/retry convergence checks (not prepare)",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "restoreLocksFail",
+      "file": "db/transaction/transaction_participant.cpp",
+      "definition_line": 132,
+      "usage_lines": [
+        1552
+      ],
+      "usage_details": {
+        "definition": [
+          132
+        ],
+        "usage": [
+          1552
+        ]
+      },
+      "trigger_timing": "lock restoration path (not prepare)",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "participantReturnNetworkErrorForCommitAfterExecutingCommitLogic",
+      "file": "db/commands/txn_cmds.cpp",
+      "definition_line": 50,
+      "usage_lines": [
+        138,
+        189
+      ],
+      "usage_details": {
+        "definition": [
+          50
+        ],
+        "usage": [
+          138,
+          189
+        ]
+      },
+      "trigger_timing": "after commitTransaction participant logic, returning a network error; affects decision-ack convergence, not a pre-commit shard1 hang",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "participantReturnNetworkErrorForAbortAfterExecutingAbortLogic",
+      "file": "db/commands/txn_cmds.cpp",
+      "definition_line": 49,
+      "usage_lines": [
+        303
+      ],
+      "usage_details": {
+        "definition": [
+          49
+        ],
+        "usage": [
+          303
+        ]
+      },
+      "trigger_timing": "after abortTransaction participant logic, returning a network error",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeCommitingTxn",
+      "file": "db/commands/txn_cmds.cpp",
+      "definition_line": 51,
+      "usage_lines": [
+        157,
+        159
+      ],
+      "usage_details": {
+        "definition": [
+          51
+        ],
+        "usage": [
+          157,
+          159
+        ]
+      },
+      "trigger_timing": "before participant commitTransaction logic",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangBeforeAbortingTxn",
+      "file": "db/commands/txn_cmds.cpp",
+      "definition_line": 52,
+      "usage_lines": [
+        288
+      ],
+      "usage_details": {
+        "definition": [
+          52
+        ],
+        "usage": [
+          288
+        ]
+      },
+      "trigger_timing": "before participant abortTransaction logic",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "hangAfterLoggingApplyOpsForTransaction",
+      "file": "db/transaction/transaction_operations.cpp",
+      "definition_line": 73,
+      "usage_lines": [
+        373
+      ],
+      "usage_details": {
+        "definition": [
+          73
+        ],
+        "usage": [
+          373
+        ]
+      },
+      "trigger_timing": "after logging applyOps for a transaction, used in P7.2 transaction-fault scenarios",
+      "node_role": "participant primary",
+      "scenario_ids": [],
+      "source_verified": true
+    },
+    {
+      "name": "failCommand",
+      "file": "db/commands.cpp",
+      "definition_line": 602,
+      "usage_lines": [
+        602
+      ],
+      "usage_details": {
+        "activation_filter": [
+          614,
+          624,
+          627,
+          856
+        ],
+        "fail_commands_parse": [
+          721
+        ],
+        "block_connection": [
+          743,
+          763,
+          853,
+          854,
+          855,
+          857
+        ],
+        "block_time": [
+          764,
+          765,
+          767,
+          768,
+          770,
+          771,
+          776,
+          777
+        ]
+      },
+      "trigger_timing": "generic command failpoint; can fail prepareTransaction with a VoteAbortError or block commitTransaction on a chosen shard",
+      "node_role": "any shard primary (configured per shard)",
+      "scenario_ids": [
+        "2PC3_participant_prepare_fail_abort",
+        " 2PC5_asymmetric_commit_observer_window"
+      ],
+      "source_verified": true
+    }
+  ],
+  "source_evidence": {
+    "transaction_coordinator_service_runCommit": "db/s/transaction_coordinator_service.cpp:163",
+    "participant_list_order": "std::set<ShardId> in coordinateCommit, so participant order is shard-id sorted (sh0 then sh1)",
+    "prepare_error_classification": "db/s/transaction_coordinator_util.cpp:809 maps isVoteAbortError to abort; HostUnreachable is not VoteAbortError",
+    "vote_abort_error_categories": "upstream/mongo/src/mongo/base/error_codes.yml:21-24 and NoSuchTransaction at :533-534",
+    "fail_command_filters": "db/commands.cpp:631-674 requires failLocalClients/failInternalCommands for internal server-to-server commands",
+    "fail_command_block": "db/commands.cpp:743-777 supports blockConnection/blockTimeMS"
+  }
+}

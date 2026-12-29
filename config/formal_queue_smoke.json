@@ -1,0 +1,17 @@
+{
+  "phase": "MGFuzz end-to-end smoke (1 cold-start iteration)",
+  "total_budget_seconds": 18000,
+  "total_budget_hours": 5.0,
+  "sequence": [
+    {
+      "run_id": "smoke_dual_feedback_1iter",
+      "policy": "dual_feedback",
+      "rep": 1,
+      "seed": 7441,
+      "budget_sec": 18000,
+      "max_iters": 1
+    }
+  ],
+  "one_click_command": "python3 scripts/p74_step4_orchestrator.py --queue config/formal_queue_smoke.json --output runs/p74_step4_smoke",
+  "started": false
+}
