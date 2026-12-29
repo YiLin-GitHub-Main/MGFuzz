@@ -1,0 +1,39 @@
+# Experiment data, reports and local build products (never tracked)
+runs/
+reports/
+docs/
+backups/
+build/
+upstream/
+*.profraw
+*.profdata
+*.lcov
+*.log
+*.png
+*.svg
+*.csv
+
+# Third-party binaries, fetched references and virtual environments
+*venv/
+venv/
+tools/bin/
+tools/lib/
+tools/mongodb/bin/
+tools/mongodb/reference/
+tools/mongodb/bazelisk-cache/
+tools/mongodb/driver-venv/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Documentation: only the root README is part of the code release
+*.md
+!README.md
+
+# Secrets and local environment files
+.env
+.env.*
+*.pem
+*.key
+*.p12

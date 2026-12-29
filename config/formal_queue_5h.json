@@ -1,0 +1,16 @@
+{
+  "phase": "MGFuzz P7.4 Step 4b 5h main experiment",
+  "total_budget_seconds": 18000,
+  "total_budget_hours": 5.0,
+  "sequence": [
+    {
+      "run_id": "dual_feedback_rep1_5h",
+      "policy": "dual_feedback",
+      "rep": 1,
+      "seed": 7441,
+      "budget_sec": 18000
+    }
+  ],
+  "one_click_command": "python3 scripts/p74_step4_orchestrator.py --queue config/formal_queue_5h.json --output runs/p74_step4_main",
+  "started": false
+}

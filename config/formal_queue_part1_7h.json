@@ -1,0 +1,23 @@
+{
+  "phase": "MGFuzz P7.4 Step 4b Part 1 subqueue (5h main + Random 2h control)",
+  "total_budget_seconds": 25200,
+  "total_budget_hours": 7.0,
+  "sequence": [
+    {
+      "run_id": "dual_feedback_rep1_5h",
+      "policy": "dual_feedback",
+      "rep": 1,
+      "seed": 7441,
+      "budget_sec": 18000
+    },
+    {
+      "run_id": "random_rep1_2h",
+      "policy": "random",
+      "rep": 1,
+      "seed": 7442,
+      "budget_sec": 7200
+    }
+  ],
+  "one_click_command": "python3 scripts/p74_step4_orchestrator.py --queue config/formal_queue_part1_7h.json --output runs/p74_step4_main",
+  "started": false
+}

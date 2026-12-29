@@ -1,0 +1,113 @@
+{
+  "description": "Frozen P7.4 branch-classification rule contract. Branch IDs and observed counts are experiment outputs and are intentionally excluded; authoritative constants live in adapters/mongodb/p73_step1_classification.py and scripts/p74_step2_recalc.py.",
+  "classification_revision": "P7.4_recalc_1",
+  "historical_freeze_revision_pinned": "P7.3_frozen",
+  "revision_note": "P7.4 recalc and new-branch review use P7.4_recalc_1. The read-only historical P7.3 freeze recomputation pins P7.3_frozen so the already-frozen P7.3 artifact remains reproducible without rewriting historical frozen counts.",
+  "classes": {
+    "coordinator_core": "2PC coordinator state machine and coordinator persistence/recovery-facing core",
+    "participant_core": "participant transaction state machine, prepare/commit/abort commands",
+    "router_on_shard": "mongos transaction-router code embedded in shard mongod",
+    "shared_recovery": "recovery/rollback/resume paths shared across coordinator and participant roles",
+    "aux": "metrics, formatting, logging and other auxiliary helpers",
+    "test_scaffold": "failpoint lambdas/helpers and other test-only scaffolding"
+  },
+  "rule_precedence": [
+    "test_scaffold: function name contains ForTest / failpoint helper tokens or failpoint lambda context",
+    "aux: slow 2PC/transaction logging helpers",
+    "shared_recovery: coordinator stepdown/stepup lifecycle tokens interruptForStepDown/onStepDown/exitStepUp",
+    "aux: generic AsyncWorkScheduler shutdown teardown helper",
+    "router_on_shard: router paths embedded in shard mongod",
+    "aux: coordinator metrics/single-stat aux paths",
+    "mixed 2PC commands: prepareTransaction participant_core, coordinateCommit/validateParticipants coordinator_core, recovery tokens shared_recovery, aux tokens aux",
+    "coordinator/participant path: shared_recovery tokens, aux tokens, else coordinator_core/participant_core"
+  ],
+  "test_scaffold_function_tokens": [
+    "fortest",
+    "failpoint",
+    "mongo_fail_point"
+  ],
+  "lifecycle_shared_recovery_tokens": [
+    "interruptforstepdown",
+    "onstepdown",
+    "exitstepup"
+  ],
+  "lifecycle_aux_function_tokens": [
+    [
+      "asyncworkscheduler",
+      "shutdown"
+    ]
+  ],
+  "function_reviews": [
+    {
+      "function_name": "hangBeforeSchedulingRemoteCommandForTest",
+      "match_tokens": [
+        "hangbeforeschedulingremotecommandfortest"
+      ],
+      "expected_new_class": "test_scaffold",
+      "rationale": "Function name contains ForTest; failpoint/test helper, never core.",
+      "old_classes": [
+        "coordinator_core"
+      ],
+      "new_classes": [
+        "test_scaffold"
+      ]
+    },
+    {
+      "function_name": "AsyncWorkScheduler::shutdown",
+      "match_tokens": [
+        "asyncworkscheduler8shutdown",
+        "asyncworkscheduler"
+      ],
+      "expected_new_class": "aux",
+      "rationale": "Generic scheduler teardown helper that kills active coordinator op contexts; lifecycle/control helper, not 2PC decision core.",
+      "old_classes": [
+        "coordinator_core"
+      ],
+      "new_classes": [
+        "aux"
+      ]
+    },
+    {
+      "function_name": "TransactionCoordinatorService::interruptForStepDown",
+      "match_tokens": [
+        "interruptforstepdown"
+      ],
+      "expected_new_class": "shared_recovery",
+      "rationale": "Coordinator stepdown/failover lifecycle; cancels in-flight coordinators; shared failover/recovery control path, not decision/prepare state machine.",
+      "old_classes": [
+        "coordinator_core"
+      ],
+      "new_classes": [
+        "shared_recovery"
+      ]
+    },
+    {
+      "function_name": "TransactionCoordinatorCatalog::onStepDown",
+      "match_tokens": [
+        "onstepdown"
+      ],
+      "expected_new_class": "shared_recovery",
+      "rationale": "Coordinator catalog stepdown lifecycle; cancels coordinators across sessions; failover/recovery control path.",
+      "old_classes": [
+        "coordinator_core"
+      ],
+      "new_classes": [
+        "shared_recovery"
+      ]
+    },
+    {
+      "function_name": "TransactionCoordinatorCatalog::exitStepUp",
+      "match_tokens": [
+        "exitstepup"
+      ],
+      "expected_new_class": "shared_recovery",
+      "rationale": "Coordinator catalog stepup lifecycle; restores the catalog service after stepup; failover/recovery control path.",
+      "old_classes": [
+        "coordinator_core"
+      ],
+      "new_classes": [
+        "shared_recovery"
+      ]
+    }
+  ]
+}
